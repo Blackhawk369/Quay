@@ -885,6 +885,43 @@ prepared ──> submitted ──> confirmed
 
 ---
 
+## Protected payments
+
+> **Partly implemented and off by default.** The seller record routes, order webhooks and rate limits
+> exist. No route that prepares or submits a protected payment call exists yet.
+
+Behind `PROTECTED_PAYMENTS_ENABLED` (web: `NEXT_PUBLIC_PROTECTED_PAYMENTS_ENABLED`), off by default.
+
+### Order lifecycle
+
+```
+            pay
+             |
+             v
+  +------- Held -------+-----------------+
+  |          | accept  | refund (full)   | reclaim (after accept deadline)
+  |          v         v                 v
+  |      Accepted --> Refunded       Reclaimed
+  |          |
+  |          | confirm, or release (from release_at)
+  |          v
+  |       Released
+  +-- a partial refund keeps the order Held or Accepted
+```
+
+### Who signs what
+
+| Who | Actions |
+|---|---|
+| Buyer | pay, confirm, optionally reclaim |
+| Seller | accept, refund, optionally release |
+| Quay | nothing |
+
+There is no dispute route and no arbiter in v1.
+
+The public seller record routes (`GET /sellers/:address/record` and `/record/:kind`) are described in
+their own section of this file.
+
 ## `GET /links/:id/payments`
 
 The payments a refund can be made against.
