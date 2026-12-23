@@ -5,6 +5,7 @@ export * from "./domain/payment-link";
 export * from "./domain/refund";
 export * from "./domain/seller-record";
 export * from "./domain/protected-order";
+export * from "./domain/protected-link-status";
 export * from "./domain/invoice";
 export * from "./domain/order-id";
 
