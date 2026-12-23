@@ -270,6 +270,102 @@ export class ProtectEventWatcher<
   }
 }
 
+export interface ProtectCursor {
+  cursor: string;
+  ledger: number;
+}
+
+export interface ProtectCursorStore {
+  get(): Promise<ProtectCursor | null>;
+  set(cursor: string, ledger: number): Promise<void>;
+}
+
+export interface ProtectReaderPage<Event> {
+  events: Event[];
+  cursor: string;
+  latestLedger: number;
+  oldestLedger: number;
+  /** Events with a name the reader does not know. */
+  skipped: number;
+}
+
+export interface ProtectEventPollerOptions<Event> {
+  /** Fetches and decodes one page. Must throw on an event of our contract it cannot decode. */
+  readPage: (
+    from: { cursor: string } | { startLedger: number },
+    limit: number,
+  ) => Promise<ProtectReaderPage<Event>>;
+  /** Where to start when nothing is stored: the deployment ledger. */
+  startLedger: number;
+  cursorStore: ProtectCursorStore;
+  pageLimit?: number;
+  maxPagesPerTick?: number;
+}
+
+export interface ProtectPollSummary {
+  handled: number;
+  skipped: number;
+  cursor: string;
+  caughtUp: boolean;
+}
+
+/** RPC no longer has the stored position. `ledger` is where reading had got to. */
+export class EventCursorExpiredError extends Error {
+  constructor(
+    readonly ledger: number,
+    options?: { cause?: unknown },
+  ) {
+    super(`Event cursor at ledger ${ledger} is outside what RPC retains`, options);
+    this.name = "EventCursorExpiredError";
+  }
+}
+
+/** Ledger of an RPC event cursor, from its TOID part (SEP-35). */
+export function ledgerOfCursor(cursor: string): number {
+  return Number(BigInt(cursor.split("-")[0]!) >> 32n);
+}
+
+/**
+ * The long-running read loop over contract events (issue 664): where to start,
+ * when to save the cursor, how to resume.
+ *
+ * Delivery is at least once. The cursor is saved only after `handle` succeeds,
+ * so a crash between the two redelivers the page: `handle` must be idempotent.
+ * An empty page saves the cursor too, so a quiet contract never falls behind
+ * RPC retention.
+ */
+export class ProtectEventPoller<Event> {
+  constructor(private readonly options: ProtectEventPollerOptions<Event>) {}
+
+  async pollOnce(handle: (events: Event[]) => Promise<void>): Promise<ProtectPollSummary> {
+    const { readPage, cursorStore, startLedger, pageLimit = 200, maxPagesPerTick = 10 } = this.options;
+    let stored = await cursorStore.get();
+    let handled = 0;
+    let skipped = 0;
+    let caughtUp = false;
+    let cursor = stored?.cursor ?? "";
+
+    for (let page = 0; page < maxPagesPerTick && !caughtUp; page += 1) {
+      let response: ProtectReaderPage<Event>;
+      try {
+        response = await readPage(stored ? { cursor: stored.cursor } : { startLedger }, pageLimit);
+      } catch (error) {
+        if (!isCursorExpired(error)) throw error;
+        throw new EventCursorExpiredError(stored?.ledger ?? startLedger, { cause: error });
+      }
+      await handle(response.events);
+      stored = { cursor: response.cursor, ledger: ledgerOfCursor(response.cursor) };
+      await cursorStore.set(stored.cursor, stored.ledger);
+      cursor = stored.cursor;
+      handled += response.events.length;
+      skipped += response.skipped;
+      caughtUp = response.events.length + response.skipped < pageLimit;
+    }
+
+    return { handled, skipped, cursor, caughtUp };
+  }
+}
+
 function isCursorExpired(error: unknown): boolean {
   if (error instanceof Error && error.name === "EventCursorExpiredError") {
     return true;

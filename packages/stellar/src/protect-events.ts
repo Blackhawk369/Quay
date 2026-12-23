@@ -1,4 +1,4 @@
-import { fromStroops, MAX_STROOPS } from "@checkout/core";
+import { fromStroops, MAX_STROOPS, type ProtectEvent } from "@checkout/core";
 import { Address, rpc, scValToNative, xdr } from "@stellar/stellar-sdk";
 
 // Decodes `quay-protect` contract events. Topics are (name, seller, order_id).
@@ -24,23 +24,7 @@ export const PROTECT_EVENT_KINDS = [
 ] as const;
 export type ProtectEventKind = (typeof PROTECT_EVENT_KINDS)[number];
 
-interface ProtectEventBase {
-  id: string;
-  ledger: number;
-  /** Ledger close time, epoch ms. */
-  closedAt: number;
-  txHash: string;
-  seller: string;
-  orderId: string;
-  buyer: string;
-  amount: string;
-  remaining: string;
-}
-
-export type ProtectEvent =
-  | (ProtectEventBase & { kind: "paid"; acceptDeadline: number })
-  | (ProtectEventBase & { kind: "accepted"; releaseAt: number })
-  | (ProtectEventBase & { kind: "refunded" | "reclaimed" | "confirmed" | "released" });
+export type { ProtectEvent };
 
 export class ProtectEventDecodeError extends Error {
   constructor(
@@ -119,8 +103,9 @@ export function decodeProtectEvent(
   const closedAt = Date.parse(raw.ledgerClosedAt);
   if (Number.isNaN(closedAt)) fail("ledgerClosedAt", `is not a date: "${raw.ledgerClosedAt}"`);
 
-  const base: ProtectEventBase = {
+  const base = {
     id: raw.id,
+    contractId: contractId!,
     ledger: raw.ledger,
     closedAt,
     txHash: raw.txHash,
