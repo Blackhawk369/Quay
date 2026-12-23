@@ -242,6 +242,12 @@ export const env = {
   // Consecutive Horizon failures (after retries) before /health reports
   // degraded and (if HORIZON_URL_FALLBACK is set) the watcher switches to it.
   horizonDegradedThreshold: num("HORIZON_DEGRADED_THRESHOLD", 3),
+  // Ledger the contract was deployed in (printed by the deploy script, 9.23).
+  // When unset the watcher starts at RPC's oldestLedger; when set it clamps to
+  // that but never before RPC's retention window (see initialStartLedger).
+  protectStartLedger: process.env.PROTECT_START_LEDGER?.trim()
+    ? num("PROTECT_START_LEDGER", 0)
+    : undefined,
   usdcIssuer:
     network === "public"
       ? req("USDC_ISSUER_PUBLIC")
