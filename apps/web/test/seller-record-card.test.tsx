@@ -14,6 +14,7 @@ const counts = (c: Partial<Record<string, number>> = {}) => ({
 const render = (c: ReturnType<typeof counts>, firstSeenAt: string | null = null) =>
   renderToString(<SellerRecordCard address={SELLER} record={{ counts: c, firstSeenAt }} />)
     .replace(/<!-- -->/g, "")
+    .replace(/<span class="mono">(\d+)<\/span>/g, "$1")
     .replace(/&#x27;/g, "'");
 
 describe("SellerRecordCard", () => {
