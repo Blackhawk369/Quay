@@ -439,6 +439,30 @@ see the `build` script in `apps/api/package.json`) and runs as the non-root
 | Embeddable widget (`/widget.js`) | **Real**, lightweight embeddable script rendering modal checkout. |
 | Auth | **Real, and enforced.** SEP-10 wallet login (`GET/POST /auth`) issues a short-lived session JWT (`sub`, `sellerId`, `jti`, `exp` ≤ 24h) and sets it as an httpOnly cookie; seller-authenticated middleware gates every `/webhooks` route and every `/links` route except the public checkout reads and submit (`GET /links/:id`, `POST /links/:id/submit`) and `GET /r/:reference` (401 unauthenticated, 404 for another seller's link, so ids are not confirmed), `POST /auth/logout` revokes a token by `jti`. Wallet-connect is wired in the dashboard and is how a seller signs in: the address they authenticate with becomes both their identity and their payout destination, so `POST /links` sets `destination` from the authenticated seller rather than from configuration. See [`docs/API.md`](docs/API.md#authentication). |
 
+### Protected payments: proof on the ledger
+
+Deployed on testnet, recorded in [`deployments/testnet.json`](deployments/testnet.json). The contract is not audited.
+
+- **Contract ID:** [`CCJ7XUJWIJT6EV4OI67PFJKDIENBJB4WN3QVEHIHKRZQTWWOFACORFYF`](https://stellar.expert/explorer/testnet/contract/CCJ7XUJWIJT6EV4OI67PFJKDIENBJB4WN3QVEHIHKRZQTWWOFACORFYF)
+- **Wasm hash:** `c914d96908976c8bd7876a11ce31fd0da71a061675fc7df6c679409a72e87759`
+
+| Action | Network | Transaction | What to look at |
+| --- | --- | --- | --- |
+| `pay` | Testnet | [`a3e45835…`](https://stellar.expert/explorer/testnet/tx/a3e458356a47491a82c87a7954dd245f9bc76935e8941b2b6ea1a4d6b4a71422) | The buyer's USDC moved into the contract. |
+| `accept` | Testnet | [`5138c5c8…`](https://stellar.expert/explorer/testnet/tx/5138c5c890de7ce06be1673faf5142660fb46a764058be1ed7474281de18a9a2) | The seller committed to the order. No money moved. |
+| `refund` | Testnet | [`ca0c7d9f…`](https://stellar.expert/explorer/testnet/tx/ca0c7d9fff5134b5db2853a44ddbebc5db0c0ec4981f99b5fd9d75babc4ee602) | Part of the money went from the contract back to the address that paid. |
+| `reclaim` | Testnet | [`7ca8647e…`](https://stellar.expert/explorer/testnet/tx/7ca8647ef2ef0b27c2c34d49140dc097f2cc38ce152faa297b1d4423b71be6e5) | The seller never accepted, so the money went back to the address that paid. |
+| `confirm` | Testnet | [`a7ddb994…`](https://stellar.expert/explorer/testnet/tx/a7ddb994b2fc60fc2239700d794e6f81ee1b1d015b963a1ddfc6dd3fcb496216) | The buyer confirmed, and what remained went to the seller. |
+| `release` | Testnet | [`d25e2e57…`](https://stellar.expert/explorer/testnet/tx/d25e2e57db6644480a5ca3bd429d6bfa63244c48d0a6af5153e1e012b76ddbbc) | The release window passed, and the money went to the seller. |
+
+Stellar testnet resets periodically — see the [testnet and futurenet data reset schedule](https://developers.stellar.org/docs/networks#testnet-and-futurenet-data-reset). When a reset wipes prior transactions, re-run the demo and update `deployments/testnet.json`.
+
+Verify every row against Horizon with:
+
+```bash
+node scripts/check-proof-table.mjs
+```
+
 ---
 
 ## Before you go live (the parts code can't do)
