@@ -16,6 +16,7 @@ export * from "./matching/match-payment";
 
 // Ports (interfaces / seams)
 export * from "./ports/index";
+export * from "./ports/protected-payment-fake";
 
 // SEP-9 reusable KYC field catalogue and encoding validation
 export * from "./kyc/sep9";
