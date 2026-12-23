@@ -3,7 +3,7 @@ import type { AssetRef, PaymentLink } from "../domain/payment-link";
 import type { Refund, RefundStatus } from "../domain/refund";
 import type { NormalizedPayment } from "../matching/match-payment";
 import type { Logger } from "./logger";
-import type { ProtectedOrder } from "../domain/protected-order";
+import type { ProtectedOrder, ProtectedOrderState } from "../domain/protected-order";
 import type { ProtectEvent } from "../domain/protect-event";
 import type { ProtectionBounds as ProtectionBoundsConfig } from "../domain/link-protection";
 
@@ -921,6 +921,38 @@ export interface RefundRepository {
     to: RefundStatus,
     patch?: Pick<RefundPatch, "txHash" | "failureReason">,
   ): Promise<boolean>;
+}
+
+/**
+ * Quay's copy of protected orders and the contract events behind them (4.71).
+ * The contract is the source of truth; nothing here decides a transition.
+ */
+export interface ProtectedOrderRepository {
+  findByOrderId(orderId: string): Promise<ProtectedOrder | null>;
+  listByLink(linkId: string): Promise<ProtectedOrder[]>;
+  listByLinks(linkIds: string[]): Promise<ProtectedOrder[]>;
+  /** Newest first. */
+  listBySeller(
+    seller: string,
+    options?: { states?: ProtectedOrderState[]; limit?: number },
+  ): Promise<ProtectedOrder[]>;
+  /** Orders the contract still holds money for. */
+  listOpen(): Promise<ProtectedOrder[]>;
+  /**
+   * Records `event` and writes `next`, atomically. A replayed event is not
+   * recorded twice, and an event older than the order's last one changes nothing.
+   * The order's link is never changed here; see `setLink`.
+   */
+  applyEvent(event: ProtectEvent, next: ProtectedOrder): Promise<{ inserted: boolean }>;
+  setLink(orderId: string, linkId: string, duplicate: boolean): Promise<void>;
+  /** Orders of this seller that match one of their links. */
+  countMatchedBySeller(seller: string, contractId: string): Promise<number>;
+  /** Events of matched orders, newest first. `before` is an event id. */
+  listMatchedEvents(
+    seller: string,
+    kind: ProtectEvent["kind"],
+    options?: { before?: string; limit?: number },
+  ): Promise<ProtectEvent[]>;
 }
 
 /**
