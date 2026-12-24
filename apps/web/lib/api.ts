@@ -1,3 +1,4 @@
+import { protectedErrorCopy, toProtectedError } from "./protected-errors";
 import type {
   AssetRef,
   KycFieldSpec,
@@ -108,6 +109,16 @@ export interface LinkDetail {
   refundSummary?: LinkRefundSummary | null;
   /** Individual payments recorded against the link, when the API exposes them. */
   payments?: RefundPayment[];
+  /** Contract lifecycle events for protected links, oldest first (issue 5.66 / #711). */
+  protectedEvents?: Array<{
+    id: string;
+    kind: "held" | "accepted" | "refunded" | "reclaimed" | "confirmed" | "released";
+    orderId: string;
+    amount?: string;
+    ledgerCloseTime: number;
+    txHash: string;
+    actor?: string;
+  }>;
 }
 
 /** One refund on the buyer's receipt: confirmed on the ledger, and never where it was sent. */
@@ -598,8 +609,13 @@ export function describeError(err: CheckoutError): string {
       return "The signed transaction did not match the prepared refund. Start again and sign the exact transaction.";
     case "fee_bump_not_supported":
       return "The wallet returned a fee-bump transaction, which refunds do not support. Nothing was sent.";
-    default:
+    default: {
+      const protectedCode = toProtectedError(err);
+      if (protectedCode !== "unavailable") {
+        return protectedErrorCopy(protectedCode);
+      }
       return "An unexpected error occurred. Please try again.";
+    }
   }
 }
 
